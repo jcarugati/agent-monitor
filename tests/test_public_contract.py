@@ -1,8 +1,28 @@
+import re
 import unittest
 from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
+
+# The one list of gates; README, CONTRIBUTING, and CI must all run exactly these, in this order.
+GATES = [
+    "python3 -m unittest discover -s tests -v",
+    "python3 -m py_compile server.py agent_monitor/*.py tests/*.py",
+    "node --check frontend/app.js",
+    "ruff check --select E4,E7,E9,F .",
+    "bash -n install.sh",
+    "shellcheck install.sh",
+    'git diff --check "$(git hash-object -t tree /dev/null)"',
+]
+# CI steps that install the gates' tools rather than check anything.
+SETUP_COMMANDS = {"python3 -m pip install -r requirements-dev.txt"}
+
+
+def documented_gates(relative, heading):
+    text = (ROOT / relative).read_text(encoding="utf-8")
+    section = text.split(f"\n{heading}\n", 1)[1]
+    return section.split("```bash\n", 1)[1].split("\n```", 1)[0].splitlines()
 
 
 class PublicRepositoryContractTests(unittest.TestCase):
@@ -41,20 +61,16 @@ class PublicRepositoryContractTests(unittest.TestCase):
         ):
             self.assertIn(required, readme)
 
-    def test_ci_runs_all_static_and_test_gates(self):
+    def test_documented_gates_match_ci_steps(self):
+        self.assertEqual(documented_gates("README.md", "## Development"), GATES)
+        self.assertEqual(documented_gates("CONTRIBUTING.md", "## Verify changes"), GATES)
         workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-        for required in (
-            "3.11",
-            "3.12",
-            "3.13",
-            "python -m unittest discover -s tests -v",
-            "python -m py_compile server.py agent_monitor/*.py tests/*.py",
-            "node --check frontend/app.js",
-            "ruff check --select E4,E7,E9,F .",
-            "bash -n install.sh",
-            "git diff --check",
-        ):
-            self.assertIn(required, workflow)
+        # One single-line command per step keeps this parse exact; any other form ("|", or a
+        # command on the next line) yields a value that is not a gate, so the test fails.
+        commands = [value.strip() for value in re.findall(r"^\s*(?:- )?run:(.*)$", workflow, re.MULTILINE)]
+        self.assertEqual([command for command in commands if command not in SETUP_COMMANDS], GATES)
+        for version in ("3.11", "3.12", "3.13"):
+            self.assertIn(f'"{version}"', workflow)
 
 
 if __name__ == "__main__":
