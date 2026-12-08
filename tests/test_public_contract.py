@@ -10,6 +10,7 @@ GATES = [
     "python3 -m py_compile server.py agent_monitor/*.py tests/*.py",
     "node --check frontend/app.js",
     "ruff check .",
+    "mypy --strict agent_monitor",
     "bash -n install.sh",
     "shellcheck install.sh",
     'git diff --check "$(git hash-object -t tree /dev/null)"',

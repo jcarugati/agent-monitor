@@ -30,6 +30,8 @@ jobs:
         run: node --check frontend/app.js
       - name: Python lint
         run: ruff check .
+      - name: Python type check
+        run: mypy --strict agent_monitor
       - name: Shell syntax check
         run: bash -n install.sh
       - name: Shell lint

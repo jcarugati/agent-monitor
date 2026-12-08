@@ -1,3 +1,11 @@
 # Dev and CI tools only; running Agent Monitor needs just the Python standard library.
+# Transitive dependencies are pinned too, so every run installs the same versions.
 ruff==0.17.6
 shellcheck-py==0.11.0.1
+mypy==2.4.1
+# mypy's dependencies:
+ast-serialize==0.13.1
+librt==0.17.0
+mypy-extensions==1.2.0
+pathspec==1.1.1
+typing-extensions==4.16.0
