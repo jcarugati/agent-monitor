@@ -20,13 +20,26 @@ from agent_monitor.sanitize import (
 
 # Same examples on every run and machine: fixed seed, no example database, no timing deadline.
 PROPERTY = settings(derandomize=True, database=None, deadline=None)
-# Labels are built from lowercase words, so an uppercase secret showing up in one is a leak.
-SECRETS = st.text(string.ascii_uppercase, min_size=12, max_size=24)
+# Labels are built from lowercase words, so an uppercase secret showing up in one is a leak. Secrets
+# are longer than any word, so no word can contain one even case-folded.
+SECRETS = st.text(string.ascii_uppercase, min_size=13, max_size=24)
+# Quoted values with spaces are where a naive whitespace split would leak part of a value.
+SPACED_SECRETS = st.text(string.ascii_uppercase + " ", min_size=1, max_size=24).filter(str.strip)
 WORDS = st.text(string.ascii_lowercase + string.digits + "-_.", min_size=1, max_size=12)
-NAMES = st.from_regex(r"[a-z_][a-z0-9_]{0,11}", fullmatch=True)
+NAMES = st.from_regex(r"[A-Za-z_][A-Za-z0-9_]{0,11}", fullmatch=True)
 # A shell or env executable reinterprets the next argument as the command, so keep it out.
-EXECUTABLES = WORDS.filter(lambda word: word not in {"bash", "sh", "zsh", "env"})
+# An option-like word would be read as an env option, so keep those out too.
+EXECUTABLES = WORDS.filter(lambda word: word not in {"bash", "sh", "zsh", "env"} and not word.startswith("-"))
 NOT_STRINGS = st.one_of(st.none(), st.integers(), st.binary(), st.lists(st.text(max_size=3), max_size=3))
+# env option forms, with {} standing for a secret value: separate, bundled, attached, long, and prefixed.
+ENV_OPTIONS = st.lists(
+    st.sampled_from([
+        ["-u", "{}"], ["-iu", "{}"], ["-u{}"], ["--unset", "{}"], ["--un", "{}"], ["--unset={}"],
+        ["-C", "/{}"], ["-iC", "/{}"], ["--chdir", "/{}"], ["-a", "{}"], ["--argv0", "{}"],
+        ["-S", "{}"], ["-f", "/{}"], ["-i"], ["-"], ["-0"], ["-v"],
+    ]),
+    max_size=3,
+)
 
 
 class SanitizePropertyTests(unittest.TestCase):
@@ -43,17 +56,16 @@ class SanitizePropertyTests(unittest.TestCase):
         self.assertEqual(clean_text(cleaned, limit), cleaned)
 
     @PROPERTY
-    @given(st.lists(WORDS, min_size=1, max_size=8), st.integers(min_value=1, max_value=200))
-    def test_clean_text_keeps_clean_text_that_fits(self, words, limit):
+    @given(st.lists(WORDS, min_size=1, max_size=8), st.integers(min_value=0, max_value=50))
+    def test_clean_text_keeps_clean_text_that_fits(self, words, room):
         value = " ".join(words)
-        if len(value) <= limit:
-            self.assertEqual(clean_text(value, limit), value)
+        self.assertEqual(clean_text(value, len(value) + room), value)
 
     @PROPERTY
-    @given(st.one_of(NOT_STRINGS, st.text()), st.integers(min_value=-5, max_value=200))
-    def test_clean_text_rejects_non_strings_and_empty_limits(self, value, limit):
-        if not isinstance(value, str) or limit <= 0:
-            self.assertEqual(clean_text(value, limit), "")
+    @given(NOT_STRINGS, st.integers(min_value=-5, max_value=200), st.text(), st.integers(max_value=0))
+    def test_clean_text_rejects_non_strings_and_empty_limits(self, not_string, limit, text, empty_limit):
+        self.assertEqual(clean_text(not_string, limit), "")
+        self.assertEqual(clean_text(text, empty_limit), "")
 
     @PROPERTY
     @given(st.one_of(NOT_STRINGS, st.text()), st.one_of(NOT_STRINGS, st.text()), st.integers(min_value=1, max_value=200))
@@ -63,51 +75,95 @@ class SanitizePropertyTests(unittest.TestCase):
             self.assert_clean(result, limit)
 
     @PROPERTY
+    @given(WORDS, SECRETS, st.sampled_from(["\n", "\r\n", "\u2028"]))
+    def test_title_projects_only_the_first_meaningful_line(self, first, secret, separator):
+        self.assertEqual(title_from(f"{first}{separator}{secret}", secret, 200), first)
+        self.assertEqual(title_from(None, f"{separator}{first}{separator}{secret}", 200), first)
+
+    @PROPERTY
     @given(st.one_of(NOT_STRINGS, st.text()))
     def test_command_label_never_fails_and_is_short_and_clean(self, command):
         self.assert_clean(command_label(command), 48)
 
     @PROPERTY
     @given(
-        secret=SECRETS,
+        secret=SPACED_SECRETS,
         assignments=st.lists(NAMES, max_size=3),
         use_env=st.booleans(),
         executable=EXECUTABLES,
         first_argument=WORDS,
         arguments=st.lists(WORDS, max_size=3),
+        env_options=ENV_OPTIONS,
+        env_separator=st.sampled_from([[], ["--"], ["-i", "--"]]),
+        dangling_quote=st.sampled_from(["", "'", '"']),
         wrap_in_shell=st.booleans(),
     )
     def test_command_label_never_projects_environment_values_or_later_arguments(
-        self, secret, assignments, use_env, executable, first_argument, arguments, wrap_in_shell
+        self, secret, assignments, use_env, executable, first_argument, arguments, env_options, env_separator, dangling_quote, wrap_in_shell
     ):
-        parts = [f"{name}={secret}" for name in assignments]
+        def label_for(prefix):
+            command = shlex.join([*prefix, executable, first_argument, secret, *arguments])
+            # An unbalanced quote later in the command (say, an apostrophe in a heredoc) makes shlex fail.
+            if dangling_quote:
+                command += f" {dangling_quote}tail"
+            if wrap_in_shell:
+                command = shlex.join(["/bin/bash", "-lc", command])
+            return command_label(command)
+
+        prefix = [f"{name}={secret}" for name in assignments]
         if use_env:
-            parts += ["env", "-u", secret, f"SETTING={secret}"]
-        parts += [executable, first_argument, secret, *arguments]
-        command = shlex.join(parts)
-        if wrap_in_shell:
-            command = shlex.join(["/bin/bash", "-lc", command])
-        self.assertNotIn(secret, command_label(command))
+            options = [word.format(secret) for option in env_options for word in option]
+            prefix += ["env", *options, f"SETTING={secret}", *env_separator, f"OTHER={secret}"]
+        label = label_for(prefix)
+        # Everything except the secrets and the variable names is lowercase, so any uppercase letter is a leak.
+        self.assertFalse([char for char in label if char.isupper()], label)
+        self.assertEqual(label, label_for([]), "an environment prefix must not change the label")
 
     @PROPERTY
     @given(
-        command=st.one_of(st.sampled_from(["pytest -q", "npm test", "python3 -m unittest", "cargo test"]), WORDS),
-        status=st.one_of(NOT_STRINGS, st.text()),
-        output=st.one_of(st.none(), st.text()),
+        directories=st.lists(SECRETS, min_size=1, max_size=2),
+        executable=EXECUTABLES,
+        script=WORDS,
         secret=SECRETS,
+        arguments=st.lists(st.one_of(WORDS, SPACED_SECRETS), max_size=3),
     )
-    def test_command_activity_projects_only_fixed_fields_and_never_output(self, command, status, output, secret):
-        activity = command_activity({"command": command, "status": status, "aggregatedOutput": f"{output or ''} {secret}"})
+    def test_command_label_projects_only_the_executable_and_script_basenames(
+        self, directories, executable, script, secret, arguments
+    ):
+        folder = "/" + "/".join(directories)
+        # Every example also runs each executable that has its own label, so no branch depends on the draw.
+        for name in (executable, "python", "python3", "node", "git", "npm", "pnpm", "yarn", "cargo", "go", "pytest"):
+            # Interpreters project their script's basename; any other first argument (a git subcommand
+            # outside the allowlist, say) must not appear at all, even lowercased.
+            first_argument = f"{folder}/{script}" if name in {"python", "python3", "node"} else secret
+            label = command_label(shlex.join([f"{folder}/{name}", first_argument, *arguments]))
+            self.assertFalse([char for char in label if char.isupper()], label)
+            for hidden in [*directories, secret]:
+                self.assertNotIn(hidden.lower(), label.lower())
+
+    @PROPERTY
+    @given(
+        command=st.one_of(st.sampled_from(["pytest -q", "npm test", "python3 -m unittest", "cargo test"]), WORDS, st.text(), NOT_STRINGS),
+        status=st.one_of(NOT_STRINGS, st.text()),
+        output=st.one_of(NOT_STRINGS, st.text()),
+    )
+    def test_command_activity_projects_only_fixed_fields_and_never_output(self, command, status, output):
+        activity = command_activity({"command": command, "status": status, "aggregatedOutput": output})
+        # Every field is pinned, so none can carry output: the label ignores it and the rest are fixed values.
         self.assertLessEqual(set(activity), {"type", "label", "status", "result"})
         self.assertEqual(activity["type"], "command")
+        self.assertEqual(activity["label"], command_label(command), "the label must not depend on output")
         self.assertIn(activity["status"], SAFE_STATUSES | {"unknown"})
         self.assertIn(activity.get("result"), {None, "failed", "passed", "completed"})
-        self.assertNotIn(secret, repr(activity))
 
     @PROPERTY
     @given(
         changes=st.lists(
-            st.one_of(st.fixed_dictionaries({"path": st.text()}), st.fixed_dictionaries({"file": st.text()}), NOT_STRINGS),
+            st.one_of(
+                st.fixed_dictionaries({"path": st.one_of(st.text(), NOT_STRINGS)}),
+                st.fixed_dictionaries({"file": st.one_of(st.text(), NOT_STRINGS)}),
+                NOT_STRINGS,
+            ),
             max_size=12,
         ),
         status=st.one_of(NOT_STRINGS, st.text()),
@@ -126,17 +182,16 @@ class SanitizePropertyTests(unittest.TestCase):
 
     @PROPERTY
     @given(st.lists(st.tuples(st.lists(SECRETS, min_size=1, max_size=3), WORDS, st.sampled_from(["path", "file"])), max_size=12))
-    def test_file_activity_never_projects_directories(self, paths):
+    def test_file_activity_projects_exactly_the_first_distinct_basenames(self, paths):
         changes = [{key: "/" + "/".join([*directories, name])} for directories, name, key in paths]
-        files = repr(file_activity({"changes": changes})["files"])
-        for directories, _, _ in paths:
-            for directory in directories:
-                self.assertNotIn(directory, files)
+        expected = list(dict.fromkeys(name for _, name, _ in paths))[:MAX_ACTIVITY_FILES]
+        self.assertEqual(file_activity({"changes": changes})["files"], expected)
 
     @PROPERTY
-    @given(st.one_of(NOT_STRINGS, st.text(), st.dictionaries(st.text(max_size=3), st.text(max_size=3), max_size=3)))
+    @given(st.one_of(st.none(), st.integers(), st.binary(), st.text(), st.dictionaries(st.text(max_size=3), st.text(max_size=3), max_size=3)))
     def test_file_activity_without_a_change_list_projects_nothing(self, changes):
-        self.assertEqual(file_activity({"changes": changes})["files"], [])
+        activity = file_activity({"changes": changes})
+        self.assertEqual((activity["count"], activity["files"]), (0, []))
 
 
 if __name__ == "__main__":

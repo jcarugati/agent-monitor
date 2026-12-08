@@ -10,6 +10,11 @@ from typing import Any
 
 MAX_ACTIVITY_FILES = 5
 SAFE_STATUSES = {"running", "completed", "failed", "cancelled", "pending"}
+_ASSIGNMENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=.*", re.DOTALL)
+# env options whose value is the next word unless attached (-uNAME, --unset=NAME): a short
+# cluster ending in a value flag (-u, -iu) or a long name or any prefix of one (--un).
+_ENV_SHORT_VALUE_OPTION_RE = re.compile(r"-[^-uCSaf]*[uCSaf]")
+_ENV_LONG_VALUE_OPTIONS = ("--unset", "--chdir", "--split-string", "--argv0", "--file")
 
 
 def clean_text(value: Any, limit: int = 160) -> str:
@@ -59,30 +64,51 @@ def _unwrap_shell(command: str) -> str:
     return current
 
 
+def _split_words(command: str) -> list[str]:
+    """Split like ``shlex.split``, keeping the words before an unbalanced quote.
+
+    A plain whitespace split would cut quoted values apart and project their tails as words.
+    """
+    lexer = shlex.shlex(command, posix=True)
+    lexer.whitespace_split = True
+    lexer.commenters = ""
+    parts: list[str] = []
+    try:
+        while (word := lexer.get_token()) is not None:
+            parts.append(word)
+    except ValueError:
+        pass
+    return parts
+
+
 def _skip_environment_prefix(parts: list[str]) -> list[str]:
     """Discard environment-launch syntax without projecting names or values."""
     index = 0
-    while index < len(parts) and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", parts[index], re.DOTALL):
+    while index < len(parts) and _ASSIGNMENT_RE.fullmatch(parts[index]):
         index += 1
     if index >= len(parts) or os.path.basename(parts[index]) != "env":
         return parts[index:]
     index += 1
-    options_with_values = {"-u", "--unset", "-C", "--chdir", "-S", "--split-string"}
     while index < len(parts):
         part = parts[index]
         if part == "--":
             index += 1
             break
-        if part in options_with_values:
+        if _ENV_SHORT_VALUE_OPTION_RE.fullmatch(part) or (
+            len(part) > 2 and any(option.startswith(part) for option in _ENV_LONG_VALUE_OPTIONS)
+        ):
             index += 2
             continue
         if part.startswith("-"):
             index += 1
             continue
-        if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", part, re.DOTALL):
+        if _ASSIGNMENT_RE.fullmatch(part):
             index += 1
             continue
         break
+    # After "--", env still reads NAME=VALUE words before the command.
+    while index < len(parts) and _ASSIGNMENT_RE.fullmatch(parts[index]):
+        index += 1
     return parts[index:]
 
 
@@ -91,12 +117,7 @@ def command_label(value: Any) -> str:
     command = clean_text(value, 2_000)
     if not command:
         return "command"
-    unwrapped = _unwrap_shell(command)
-    try:
-        parts = shlex.split(unwrapped)
-    except ValueError:
-        parts = unwrapped.split()
-    parts = _skip_environment_prefix(parts)
+    parts = _skip_environment_prefix(_split_words(_unwrap_shell(command)))
     if not parts:
         return "command"
     executable = clean_text(os.path.basename(parts[0]), 48) or "command"

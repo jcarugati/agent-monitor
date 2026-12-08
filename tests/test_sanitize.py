@@ -56,6 +56,14 @@ class SanitizeTests(unittest.TestCase):
         self.assertNotIn("secret", repr(activity))
         self.assertNotIn("EXAMPLE_SETTING", repr(activity))
 
+    def test_command_label_keeps_quoted_values_whole_despite_a_later_unbalanced_quote(self):
+        activity = command_activity({"command": "API_KEY=\"sk-123 SECRETPART\" curl https://example.test 'x", "status": "running"})
+        self.assertEqual(activity["label"], "curl")
+
+    def test_command_label_discards_environment_assignments_after_double_dash(self):
+        activity = command_activity({"command": "env -i -- LANG=C SETTING=private sort", "status": "running"})
+        self.assertEqual(activity["label"], "sort")
+
     def test_file_activity_returns_only_basenames_and_a_bounded_count(self):
         changes = [{"path": f"/private/project/folder/file-{index}.py"} for index in range(10)]
         activity = file_activity({"changes": changes, "status": "completed"})
@@ -63,6 +71,7 @@ class SanitizeTests(unittest.TestCase):
         self.assertEqual(len(activity["files"]), 5)
         self.assertEqual(activity["files"][0], "file-0.py")
         self.assertNotIn("private", repr(activity))
+        self.assertEqual(file_activity({"changes": [{"path": "/a/b"}] * 1_000})["count"], 999)
 
 
 if __name__ == "__main__":
