@@ -3,3 +3,4 @@ __pycache__/
 desktop-audit.png
 mobile-audit.png
 .venv/
+node_modules/

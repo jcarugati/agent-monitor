@@ -20,14 +20,21 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - name: Install dev tools
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Install Python dev tools
         run: python3 -m pip install -r requirements-dev.txt
+      - name: Install JavaScript dev tools
+        run: npm ci
       - name: Python tests
         run: python3 -m unittest discover -s tests -v
       - name: Python compile check
         run: python3 -m py_compile server.py agent_monitor/*.py tests/*.py
       - name: JavaScript syntax check
         run: node --check frontend/app.js
+      - name: JavaScript lint
+        run: npx eslint frontend/app.js
       - name: Python lint
         run: ruff check .
       - name: Python type check
