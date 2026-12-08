@@ -2,8 +2,7 @@ import unittest
 from pathlib import Path
 
 from agent_monitor.processes import ProcessSession
-from agent_monitor.snapshot import build_snapshot
-
+from agent_monitor.snapshot import _sort_timestamp, build_snapshot
 
 THREAD_ID = "123e4567-e89b-12d3-a456-426614174000"
 
@@ -77,6 +76,10 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(hermes["title"], "Reviewing another task")
         self.assertEqual(snapshot["recent_count"], 2)
         self.assertEqual({item["provider"] for item in snapshot["recent_completions"]}, {"codex", "hermes"})
+
+    def test_recent_sort_reads_utc_iso_timestamps(self):
+        self.assertEqual(_sort_timestamp("1970-01-01T00:16:00Z"), 960.0)
+        self.assertEqual(_sort_timestamp("not a timestamp"), 0.0)
 
 
 if __name__ == "__main__":

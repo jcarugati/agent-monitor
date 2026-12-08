@@ -8,7 +8,6 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-
 THREAD_ID_PATTERN = r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
 THREAD_ID_RE = re.compile(rf"({THREAD_ID_PATTERN})\.jsonl$")
 LOCK_THREAD_ID_RE = re.compile(rf"^({THREAD_ID_PATTERN})\.lock$")
@@ -55,8 +54,7 @@ def _rollouts_for(process_dir: Path, sessions_root: Path, locks_root: Path) -> l
     for descriptor in descriptors:
         try:
             raw_target = os.readlink(descriptor)
-            if raw_target.endswith(" (deleted)"):
-                raw_target = raw_target[:-10]
+            raw_target = raw_target.removesuffix(" (deleted)")
             target = Path(raw_target)
             resolved = target.resolve(strict=False)
             if resolved.is_relative_to(safe_sessions_root):

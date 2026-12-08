@@ -8,7 +8,6 @@ import shlex
 import unicodedata
 from typing import Any
 
-
 MAX_ACTIVITY_FILES = 5
 SAFE_STATUSES = {"running", "completed", "failed", "cancelled", "pending"}
 

@@ -5,11 +5,11 @@ from __future__ import annotations
 import json
 import logging
 import sqlite3
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 from .sanitize import clean_text, command_activity, file_activity
-
 
 LOGGER = logging.getLogger(__name__)
 MAX_ACTIVITY = 12
