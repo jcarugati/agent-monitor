@@ -6,7 +6,6 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from xml.etree import ElementTree
 
-
 ROOT = Path(__file__).resolve().parents[1]
 
 

@@ -1,6 +1,11 @@
 import unittest
 
-from agent_monitor.sanitize import clean_text, command_activity, file_activity, title_from
+from agent_monitor.sanitize import (
+    clean_text,
+    command_activity,
+    file_activity,
+    title_from,
+)
 
 
 class SanitizeTests(unittest.TestCase):

@@ -133,7 +133,7 @@ Run all local gates from the repository root:
 python3 -m unittest discover -s tests -v
 python3 -m py_compile server.py agent_monitor/*.py tests/*.py
 node --check frontend/app.js
-ruff check --select E4,E7,E9,F .
+ruff check .
 bash -n install.sh
 shellcheck install.sh
 git diff --check "$(git hash-object -t tree /dev/null)"

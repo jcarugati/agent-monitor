@@ -11,7 +11,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-
 LOGGER = logging.getLogger(__name__)
 SnapshotProvider = Callable[[], dict]
 STATIC_MIME_TYPES = {".ico": "image/x-icon"}
@@ -79,7 +78,7 @@ def _handler_class(static_root: Path, snapshot_provider: SnapshotProvider):
             if parsed.path == "/api/snapshot":
                 try:
                     snapshot = snapshot_provider()
-                except Exception as exc:  # Boundary: client receives no local details.
+                except Exception as exc:  # noqa: BLE001 - boundary: the client gets no details, the log only the type.
                     LOGGER.error("Snapshot generation failed: %s", type(exc).__name__)
                     self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "snapshot unavailable"}, head_only=head_only)
                     return
@@ -105,10 +104,10 @@ def _handler_class(static_root: Path, snapshot_provider: SnapshotProvider):
             cache = "no-cache" if static_path.name == "index.html" else "public, max-age=300"
             self._send_bytes(HTTPStatus.OK, body, mime_type, cache, head_only=head_only)
 
-        def do_GET(self) -> None:  # noqa: N802 - stdlib handler API
+        def do_GET(self) -> None:
             self._serve()
 
-        def do_HEAD(self) -> None:  # noqa: N802 - stdlib handler API
+        def do_HEAD(self) -> None:
             self._serve(head_only=True)
 
         def _reject_mutation(self) -> None:

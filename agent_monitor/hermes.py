@@ -11,7 +11,6 @@ from typing import Any
 from .sanitize import clean_text
 from .storage import _timestamp
 
-
 LOGGER = logging.getLogger(__name__)
 MAX_RECENT = 8
 _PID_RE = re.compile(r"(?:^|:)pid=(\d+)(?::|$)")
