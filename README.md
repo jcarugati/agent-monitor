@@ -140,6 +140,6 @@ shellcheck install.sh
 git diff --check "$(git hash-object -t tree /dev/null)"
 ```
 
-The lint and type-check gates need dev-only tools pinned in `requirements-dev.txt`: install them in a virtual environment with `python3 -m pip install -r requirements-dev.txt`. CI runs exactly these gates, and a contract test keeps this list, `CONTRIBUTING.md`, and the workflow in sync.
+The tests, lint, and type-check gates need dev-only tools pinned in `requirements-dev.txt` (Hypothesis drives the property-based tests): install them in a virtual environment with `python3 -m pip install -r requirements-dev.txt`. CI runs exactly these gates, and a contract test keeps this list, `CONTRIBUTING.md`, and the workflow in sync.
 
 Tests use temporary `/proc` layouts, homes, and SQLite fixtures; they do not depend on live user data. See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), and the [MIT license](LICENSE).

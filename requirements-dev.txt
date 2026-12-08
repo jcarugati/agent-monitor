@@ -3,9 +3,12 @@
 ruff==0.17.6
 shellcheck-py==0.11.0.1
 mypy==2.4.1
+hypothesis==6.170.34
 # mypy's dependencies:
 ast-serialize==0.13.1
 librt==0.17.0
 mypy-extensions==1.2.0
 pathspec==1.1.1
 typing-extensions==4.16.0
+# hypothesis's dependencies:
+sortedcontainers==2.4.0
