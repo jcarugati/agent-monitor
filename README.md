@@ -135,9 +135,10 @@ python3 -m py_compile server.py agent_monitor/*.py tests/*.py
 node --check frontend/app.js
 ruff check --select E4,E7,E9,F .
 bash -n install.sh
-git diff --check
+shellcheck install.sh
+git diff --check "$(git hash-object -t tree /dev/null)"
 ```
 
-The lint gate needs Ruff, a dev-only tool: install the version pinned in `.github/workflows/ci.yml` with `pipx` or in a virtual environment.
+The lint gates need dev-only tools pinned in `requirements-dev.txt`: install them in a virtual environment with `python3 -m pip install -r requirements-dev.txt`. CI runs exactly these gates, and a contract test keeps this list, `CONTRIBUTING.md`, and the workflow in sync.
 
 Tests use temporary `/proc` layouts, homes, and SQLite fixtures; they do not depend on live user data. See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), and the [MIT license](LICENSE).
