@@ -65,8 +65,9 @@ class PublicRepositoryContractTests(unittest.TestCase):
         self.assertEqual(documented_gates("README.md", "## Development"), GATES)
         self.assertEqual(documented_gates("CONTRIBUTING.md", "## Verify changes"), GATES)
         workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-        # One single-line command per step keeps this parse exact; a block scalar shows up as "|".
-        commands = re.findall(r"^\s*(?:- )?run: (.+)$", workflow, re.MULTILINE)
+        # One single-line command per step keeps this parse exact; any other form ("|", or a
+        # command on the next line) yields a value that is not a gate, so the test fails.
+        commands = [value.strip() for value in re.findall(r"^\s*(?:- )?run:(.*)$", workflow, re.MULTILINE)]
         self.assertEqual([command for command in commands if command not in SETUP_COMMANDS], GATES)
         for version in ("3.11", "3.12", "3.13"):
             self.assertIn(f'"{version}"', workflow)
