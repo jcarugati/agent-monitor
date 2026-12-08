@@ -64,6 +64,16 @@ class SanitizeTests(unittest.TestCase):
         activity = command_activity({"command": "env -i -- LANG=C SETTING=private sort", "status": "running"})
         self.assertEqual(activity["label"], "sort")
 
+    def test_command_label_discards_assignments_with_any_name(self):
+        for command, label in (
+            ("env spring.datasource.password=private java -jar app.jar", "java"),
+            ("env -i -- MY-TOKEN=private sort", "sort"),
+            ("PATH+=:/opt/private make", "make"),
+            ("bash -lc '(API_KEY=private curl https://example.test)'", "curl"),
+            ("/work/mode=prod/run.sh private-argument", "run.sh"),
+        ):
+            self.assertEqual(command_activity({"command": command, "status": "running"})["label"], label)
+
     def test_file_activity_returns_only_basenames_and_a_bounded_count(self):
         changes = [{"path": f"/private/project/folder/file-{index}.py"} for index in range(10)]
         activity = file_activity({"changes": changes, "status": "completed"})

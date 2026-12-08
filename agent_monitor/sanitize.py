@@ -10,7 +10,6 @@ from typing import Any
 
 MAX_ACTIVITY_FILES = 5
 SAFE_STATUSES = {"running", "completed", "failed", "cancelled", "pending"}
-_ASSIGNMENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=.*", re.DOTALL)
 # env options whose value is the next word unless attached (-uNAME, --unset=NAME): a short
 # cluster ending in a value flag (-u, -iu) or a long name or any prefix of one (--un).
 _ENV_SHORT_VALUE_OPTION_RE = re.compile(r"-[^-uCSaf]*[uCSaf]")
@@ -82,9 +81,14 @@ def _split_words(command: str) -> list[str]:
 
 
 def _skip_environment_prefix(parts: list[str]) -> list[str]:
-    """Discard environment-launch syntax without projecting names or values."""
+    """Discard environment-launch syntax without projecting names or values.
+
+    env takes any word with "=" as an assignment (a.b=1, MY-TOKEN=1). Before env, the shell
+    also has NAME+=value and (NAME=value cmd), so a word with "=" before any "/" counts;
+    "=" only inside a path (/work/mode=prod/run.sh) is a command.
+    """
     index = 0
-    while index < len(parts) and _ASSIGNMENT_RE.fullmatch(parts[index]):
+    while index < len(parts) and "=" in parts[index].partition("/")[0]:
         index += 1
     if index >= len(parts) or os.path.basename(parts[index]) != "env":
         return parts[index:]
@@ -102,12 +106,12 @@ def _skip_environment_prefix(parts: list[str]) -> list[str]:
         if part.startswith("-"):
             index += 1
             continue
-        if _ASSIGNMENT_RE.fullmatch(part):
+        if "=" in part:
             index += 1
             continue
         break
     # After "--", env still reads NAME=VALUE words before the command.
-    while index < len(parts) and _ASSIGNMENT_RE.fullmatch(parts[index]):
+    while index < len(parts) and "=" in parts[index]:
         index += 1
     return parts[index:]
 

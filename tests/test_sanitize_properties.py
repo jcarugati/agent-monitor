@@ -26,7 +26,8 @@ SECRETS = st.text(string.ascii_uppercase, min_size=13, max_size=24)
 # Quoted values with spaces are where a naive whitespace split would leak part of a value.
 SPACED_SECRETS = st.text(string.ascii_uppercase + " ", min_size=1, max_size=24).filter(str.strip)
 WORDS = st.text(string.ascii_lowercase + string.digits + "-_.", min_size=1, max_size=12)
-NAMES = st.from_regex(r"[A-Za-z_][A-Za-z0-9_]{0,11}", fullmatch=True)
+# env takes any name before "=" (a.b, MY-TOKEN), and bash also has NAME+=value.
+NAMES = st.from_regex(r"[A-Za-z_.][A-Za-z0-9_.-]{0,11}\+?", fullmatch=True)
 # A shell or env executable reinterprets the next argument as the command, so keep it out.
 # An option-like word would be read as an env option, so keep those out too.
 EXECUTABLES = WORDS.filter(lambda word: word not in {"bash", "sh", "zsh", "env"} and not word.startswith("-"))
@@ -90,6 +91,7 @@ class SanitizePropertyTests(unittest.TestCase):
         secret=SPACED_SECRETS,
         assignments=st.lists(NAMES, max_size=3),
         use_env=st.booleans(),
+        env_names=st.tuples(NAMES, NAMES),
         executable=EXECUTABLES,
         first_argument=WORDS,
         arguments=st.lists(WORDS, max_size=3),
@@ -99,7 +101,8 @@ class SanitizePropertyTests(unittest.TestCase):
         wrap_in_shell=st.booleans(),
     )
     def test_command_label_never_projects_environment_values_or_later_arguments(
-        self, secret, assignments, use_env, executable, first_argument, arguments, env_options, env_separator, dangling_quote, wrap_in_shell
+        self, secret, assignments, use_env, env_names, executable, first_argument, arguments, env_options, env_separator,
+        dangling_quote, wrap_in_shell,
     ):
         def label_for(prefix):
             command = shlex.join([*prefix, executable, first_argument, secret, *arguments])
@@ -113,7 +116,8 @@ class SanitizePropertyTests(unittest.TestCase):
         prefix = [f"{name}={secret}" for name in assignments]
         if use_env:
             options = [word.format(secret) for option in env_options for word in option]
-            prefix += ["env", *options, f"SETTING={secret}", *env_separator, f"OTHER={secret}"]
+            before, after = env_names
+            prefix += ["env", *options, f"{before}={secret}", *env_separator, f"{after}={secret}"]
         label = label_for(prefix)
         # Everything except the secrets and the variable names is lowercase, so any uppercase letter is a leak.
         self.assertFalse([char for char in label if char.isupper()], label)
@@ -126,11 +130,13 @@ class SanitizePropertyTests(unittest.TestCase):
         script=WORDS,
         secret=SECRETS,
         arguments=st.lists(st.one_of(WORDS, SPACED_SECRETS), max_size=3),
+        # "=" inside a path does not make the executable an assignment.
+        equals_folder=st.sampled_from(["", "/mode=prod"]),
     )
     def test_command_label_projects_only_the_executable_and_script_basenames(
-        self, directories, executable, script, secret, arguments
+        self, directories, executable, script, secret, arguments, equals_folder
     ):
-        folder = "/" + "/".join(directories)
+        folder = "/" + "/".join(directories) + equals_folder
         # Every example also runs each executable that has its own label, so no branch depends on the draw.
         for name in (executable, "python", "python3", "node", "git", "npm", "pnpm", "yarn", "cargo", "go", "pytest"):
             # Interpreters project their script's basename; any other first argument (a git subcommand
