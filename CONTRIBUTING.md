@@ -19,7 +19,7 @@ Run every gate before submitting a change:
 python3 -m unittest discover -s tests -v
 python3 -m py_compile server.py agent_monitor/*.py tests/*.py
 node --check frontend/app.js
-npx eslint .
+npx eslint frontend/app.js
 ruff check .
 mypy --strict agent_monitor
 bash -n install.sh

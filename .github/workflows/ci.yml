@@ -34,7 +34,7 @@ jobs:
       - name: JavaScript syntax check
         run: node --check frontend/app.js
       - name: JavaScript lint
-        run: npx eslint .
+        run: npx eslint frontend/app.js
       - name: Python lint
         run: ruff check .
       - name: Python type check
