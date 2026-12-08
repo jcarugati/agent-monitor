@@ -19,9 +19,12 @@ Run every gate before submitting a change:
 python3 -m unittest discover -s tests -v
 python3 -m py_compile server.py agent_monitor/*.py tests/*.py
 node --check frontend/app.js
+ruff check --select E4,E7,E9,F .
 bash -n install.sh
 git diff --check
 ```
+
+The lint gate needs Ruff, a dev-only tool: install the version pinned in `.github/workflows/ci.yml` with `pipx` or in a virtual environment.
 
 Also inspect the staged diff for personal data and credentials. Reports and test output should identify affected filenames without reproducing sensitive values.
 
