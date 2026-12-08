@@ -9,10 +9,11 @@ from collections.abc import Callable
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import Any
 from urllib.parse import unquote, urlsplit
 
 LOGGER = logging.getLogger(__name__)
-SnapshotProvider = Callable[[], dict]
+SnapshotProvider = Callable[[], dict[str, Any]]
 STATIC_MIME_TYPES = {".ico": "image/x-icon"}
 
 
@@ -21,14 +22,14 @@ class MonitorServer(ThreadingHTTPServer):
     allow_reuse_address = True
 
 
-def _handler_class(static_root: Path, snapshot_provider: SnapshotProvider):
+def _handler_class(static_root: Path, snapshot_provider: SnapshotProvider) -> type[BaseHTTPRequestHandler]:
     root = static_root.resolve()
 
     class MonitorHandler(BaseHTTPRequestHandler):
         server_version = "AgentMonitor/0.1"
         sys_version = ""
 
-        def log_message(self, format_string: str, *args) -> None:
+        def log_message(self, format_string: str, *args: Any) -> None:
             LOGGER.info("HTTP %s", format_string % args)
 
         def _common_headers(self) -> None:
@@ -51,7 +52,7 @@ def _handler_class(static_root: Path, snapshot_provider: SnapshotProvider):
             if not head_only:
                 self.wfile.write(body)
 
-        def _send_json(self, status: int, payload: dict, *, head_only: bool = False) -> None:
+        def _send_json(self, status: int, payload: dict[str, Any], *, head_only: bool = False) -> None:
             body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
             self._send_bytes(status, body, "application/json; charset=utf-8", "no-store", head_only=head_only)
 
