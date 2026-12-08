@@ -26,7 +26,7 @@ shellcheck install.sh
 git diff --check "$(git hash-object -t tree /dev/null)"
 ```
 
-The lint and type-check gates need dev-only tools pinned in `requirements-dev.txt`: install them in a virtual environment with `python3 -m pip install -r requirements-dev.txt`. CI runs exactly these gates, and a contract test keeps this list, the README "Development" block, and the workflow in sync.
+The tests, lint, and type-check gates need dev-only tools pinned in `requirements-dev.txt` (Hypothesis drives the property-based tests): install them in a virtual environment with `python3 -m pip install -r requirements-dev.txt`. CI runs exactly these gates, and a contract test keeps this list, the README "Development" block, and the workflow in sync.
 
 Also inspect the staged diff for personal data and credentials. Reports and test output should identify affected filenames without reproducing sensitive values.
 
