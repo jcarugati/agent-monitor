@@ -50,6 +50,7 @@ class PublicRepositoryContractTests(unittest.TestCase):
             "python -m unittest discover -s tests -v",
             "python -m py_compile server.py agent_monitor/*.py tests/*.py",
             "node --check frontend/app.js",
+            "ruff check --select E4,E7,E9,F .",
             "bash -n install.sh",
             "git diff --check",
         ):

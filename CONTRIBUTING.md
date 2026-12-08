@@ -19,6 +19,7 @@ Run every gate before submitting a change:
 python3 -m unittest discover -s tests -v
 python3 -m py_compile server.py agent_monitor/*.py tests/*.py
 node --check frontend/app.js
+ruff check --select E4,E7,E9,F .  # dev-only tool: python3 -m pip install ruff==0.17.6
 bash -n install.sh
 git diff --check
 ```
