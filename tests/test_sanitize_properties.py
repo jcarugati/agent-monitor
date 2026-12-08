@@ -128,17 +128,18 @@ class SanitizePropertyTests(unittest.TestCase):
         name=NAMES,
         secret=SECRETS,
         words=st.lists(WORDS, max_size=2),
-        form=st.sampled_from(["$({})", "`{}`", "({})", "$(({}))"]),
-        use_env=st.booleans(),
+        # Includes an "=" inside the value, which must not hide the opening $( or ${.
+        form=st.sampled_from(["$({})", "${{X:-{}}}", "${{X:={}}}", "$(X=1 {})", "`{}`", "`X=1 {}`", "({})", "$(({}))"]),
+        template=st.sampled_from(["{name}={value}", "env {name}={value}", "env -u {value}", "env -C {value}"]),
         executable=EXECUTABLES,
         arguments=st.lists(WORDS, max_size=2),
     )
     def test_command_label_never_projects_part_of_an_unquoted_multi_word_value(
-        self, name, secret, words, form, use_env, executable, arguments
+        self, name, secret, words, form, template, executable, arguments
     ):
         # Unquoted, so the word split cuts the value apart: the label must not be any piece of it.
         value = form.format(" ".join([*words, f"/{secret}/{secret}", secret]))
-        command = f"{'env ' if use_env else ''}{name}={value} {shlex.join([executable, *arguments])}"
+        command = f"{template.format(name=name, value=value)} {shlex.join([executable, *arguments])}"
         label = command_label(command)
         self.assertFalse([char for char in label if char.isupper()], label)
 

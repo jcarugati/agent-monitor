@@ -81,6 +81,10 @@ class SanitizeTests(unittest.TestCase):
             "env TOKEN=$(cat /x/private-key) curl",
             "GH_TOKEN=$(gh auth token) gh api user",
             "files=(a b private); ls",
+            "TOKEN=${GITHUB_TOKEN:-ghp private} curl https://example.test",
+            "AUTH=${TOKEN:+Bearer private} curl https://example.test",
+            "env -u ${VAR:=default private} sort",
+            "env -u $(X=1 /run/secrets/private) sort",
             "env -u $(cat /x/private) sort",
         ):
             self.assertEqual(command_activity({"command": command, "status": "running"})["label"], "command")

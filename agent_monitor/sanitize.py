@@ -112,11 +112,14 @@ def _skip_environment_prefix(parts: list[str]) -> list[str]:
         # After "--", env still reads NAME=VALUE words before the command.
         while index < len(parts) and "=" in parts[index]:
             index += 1
-    # The word split cuts an unquoted $(...), `...`, or (...) value into several words, and the
+    # The word split cuts an unquoted $(...), ${...}, `...`, or (...) value into several words, and the
     # rest of it is not the command: give up on a label rather than project part of the value.
-    # Only text after "=" counts, so the subshell "(" of "(NAME=value cmd)" is fine.
-    values = [word.partition("=")[2] if "=" in word else word for word in parts[:index]]
-    if any(value.count("(") > value.count(")") or value.count("`") % 2 for value in values):
+    # A "(" opening the first word starts a subshell, (NAME=value cmd), so it does not count.
+    values = [word.removeprefix("(") if position == 0 else word for position, word in enumerate(parts[:index])]
+    if any(
+        value.count("(") > value.count(")") or value.count("{") > value.count("}") or value.count("`") % 2
+        for value in values
+    ):
         return []
     return parts[index:]
 
