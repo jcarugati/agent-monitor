@@ -9,6 +9,7 @@ GATES = [
     "python3 -m unittest discover -s tests -v",
     "python3 -m py_compile server.py agent_monitor/*.py tests/*.py",
     "node --check frontend/app.js",
+    "npx eslint .",
     "ruff check .",
     "mypy --strict agent_monitor",
     "bash -n install.sh",
@@ -16,7 +17,7 @@ GATES = [
     'git diff --check "$(git hash-object -t tree /dev/null)"',
 ]
 # CI steps that install the gates' tools rather than check anything.
-SETUP_COMMANDS = {"python3 -m pip install -r requirements-dev.txt"}
+SETUP_COMMANDS = {"python3 -m pip install -r requirements-dev.txt", "npm ci"}
 
 
 def documented_gates(relative, heading):

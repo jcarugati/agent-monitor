@@ -133,6 +133,7 @@ Run all local gates from the repository root:
 python3 -m unittest discover -s tests -v
 python3 -m py_compile server.py agent_monitor/*.py tests/*.py
 node --check frontend/app.js
+npx eslint .
 ruff check .
 mypy --strict agent_monitor
 bash -n install.sh
@@ -140,6 +141,6 @@ shellcheck install.sh
 git diff --check "$(git hash-object -t tree /dev/null)"
 ```
 
-The tests, lint, and type-check gates need dev-only tools pinned in `requirements-dev.txt` (Hypothesis drives the property-based tests): install them in a virtual environment with `python3 -m pip install -r requirements-dev.txt`. CI runs exactly these gates, and a contract test keeps this list, `CONTRIBUTING.md`, and the workflow in sync.
+The tests, lint, and type-check gates need dev-only tools pinned in `requirements-dev.txt` (Hypothesis drives the property-based tests): install them in a virtual environment with `python3 -m pip install -r requirements-dev.txt`. The JavaScript lint needs ESLint, pinned in `package-lock.json`: run `npm ci` first. CI runs exactly these gates, and a contract test keeps this list, `CONTRIBUTING.md`, and the workflow in sync.
 
 Tests use temporary `/proc` layouts, homes, and SQLite fixtures; they do not depend on live user data. See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), and the [MIT license](LICENSE).
