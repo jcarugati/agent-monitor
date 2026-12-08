@@ -133,9 +133,11 @@ Run all local gates from the repository root:
 python3 -m unittest discover -s tests -v
 python3 -m py_compile server.py agent_monitor/*.py tests/*.py
 node --check frontend/app.js
-ruff check --select E4,E7,E9,F .  # dev-only tool: python3 -m pip install ruff==0.17.6
+ruff check --select E4,E7,E9,F .
 bash -n install.sh
 git diff --check
 ```
+
+The lint gate needs Ruff, a dev-only tool: install the version pinned in `.github/workflows/ci.yml` with `pipx` or in a virtual environment.
 
 Tests use temporary `/proc` layouts, homes, and SQLite fixtures; they do not depend on live user data. See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), and the [MIT license](LICENSE).
