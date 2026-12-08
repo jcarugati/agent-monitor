@@ -74,6 +74,17 @@ class SanitizeTests(unittest.TestCase):
         ):
             self.assertEqual(command_activity({"command": command, "status": "running"})["label"], label)
 
+    def test_command_label_gives_up_when_an_unquoted_value_spans_several_words(self):
+        for command in (
+            "TOKEN=$(cat /run/secrets/private_token) curl https://example.test",
+            "PGPASSWORD=`cat /home/alice/.pgpass-private` psql",
+            "env TOKEN=$(cat /x/private-key) curl",
+            "GH_TOKEN=$(gh auth token) gh api user",
+            "files=(a b private); ls",
+            "env -u $(cat /x/private) sort",
+        ):
+            self.assertEqual(command_activity({"command": command, "status": "running"})["label"], "command")
+
     def test_file_activity_returns_only_basenames_and_a_bounded_count(self):
         changes = [{"path": f"/private/project/folder/file-{index}.py"} for index in range(10)]
         activity = file_activity({"changes": changes, "status": "completed"})

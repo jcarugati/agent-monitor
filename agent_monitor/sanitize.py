@@ -90,29 +90,34 @@ def _skip_environment_prefix(parts: list[str]) -> list[str]:
     index = 0
     while index < len(parts) and "=" in parts[index].partition("/")[0]:
         index += 1
-    if index >= len(parts) or os.path.basename(parts[index]) != "env":
-        return parts[index:]
-    index += 1
-    while index < len(parts):
-        part = parts[index]
-        if part == "--":
-            index += 1
-            break
-        if _ENV_SHORT_VALUE_OPTION_RE.fullmatch(part) or (
-            len(part) > 2 and any(option.startswith(part) for option in _ENV_LONG_VALUE_OPTIONS)
-        ):
-            index += 2
-            continue
-        if part.startswith("-"):
-            index += 1
-            continue
-        if "=" in part:
-            index += 1
-            continue
-        break
-    # After "--", env still reads NAME=VALUE words before the command.
-    while index < len(parts) and "=" in parts[index]:
+    if index < len(parts) and os.path.basename(parts[index]) == "env":
         index += 1
+        while index < len(parts):
+            part = parts[index]
+            if part == "--":
+                index += 1
+                break
+            if _ENV_SHORT_VALUE_OPTION_RE.fullmatch(part) or (
+                len(part) > 2 and any(option.startswith(part) for option in _ENV_LONG_VALUE_OPTIONS)
+            ):
+                index += 2
+                continue
+            if part.startswith("-"):
+                index += 1
+                continue
+            if "=" in part:
+                index += 1
+                continue
+            break
+        # After "--", env still reads NAME=VALUE words before the command.
+        while index < len(parts) and "=" in parts[index]:
+            index += 1
+    # The word split cuts an unquoted $(...), `...`, or (...) value into several words, and the
+    # rest of it is not the command: give up on a label rather than project part of the value.
+    # Only text after "=" counts, so the subshell "(" of "(NAME=value cmd)" is fine.
+    values = [word.partition("=")[2] if "=" in word else word for word in parts[:index]]
+    if any(value.count("(") > value.count(")") or value.count("`") % 2 for value in values):
+        return []
     return parts[index:]
 
 
